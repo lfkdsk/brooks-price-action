@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the Brooks market + sector study weekdays at 13:55 Pacific
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 13:55:00 America/Los_Angeles
+# A missed run (machine off) catches up after boot; the runner itself refuses a stale bar, so a catch-up on a later
+# day exits quietly instead of writing a report after the next open.
+Persistent=true
+Unit=brooks-sectors.service
+
+[Install]
+WantedBy=timers.target
