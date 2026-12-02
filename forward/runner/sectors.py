@@ -489,6 +489,7 @@ Contract (all windows start at the NEXT trading day's open, t+1, and end at the 
   (absolute direction); p_outperform_5 / p_outperform_20 = probability that the sector's return over the 5 / 20-day
   window is above SPY's; stance is overweight, neutral or underweight relative to SPY over the 20-day window; and
   invalidation is a short concrete condition (price level or event in the data) that would change the stance.
+  Write invalidation, watch.condition, watch.meaning and market.regime in Simplified Chinese (tickers and Brooks terms may stay English).
 - watch: 1 to 5 items for the next session, each {{"symbol": one of the staged symbols, "level": price number,
   "condition": what to watch at that level, "meaning": what it would imply}}.
 All {n} sectors must be present. Probabilities are numbers in [0, 1] (not strings). 1-day and 5-day direction is
