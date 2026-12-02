@@ -414,3 +414,27 @@ class Collection(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RefetchStaleTest(unittest.TestCase):
+    def test_refetches_only_stale_symbols_until_fresh(self):
+        import sectors
+        d0, d1 = '2026-12-01', '2026-12-02'
+        bar = lambda d: [{'date': d, 'close': 1.0}]
+        series = {'SPY': bar(d1), 'DIA': bar(d0), 'XLK': bar(d1)}
+        calls = []
+        def fetcher(symbols, now):
+            calls.append(symbols)
+            return ({s: bar(d1 if len(calls) >= 2 else d0) for s in symbols}, [])
+        waits = []
+        out = sectors.refetch_stale(series, ('SPY', 'DIA', 'XLK'), d1, None, fetcher, waits.append, tries=5, wait=60)
+        self.assertEqual(calls, [('DIA',), ('DIA',)])
+        self.assertEqual(waits, [60, 60])
+        self.assertEqual(out['DIA'][-1]['date'], d1)
+        self.assertEqual(out['XLK'][-1]['date'], d1)
+
+    def test_gives_up_after_tries(self):
+        import sectors
+        series = {'SPY': [{'date': 'b'}], 'DIA': [{'date': 'a'}]}
+        out = sectors.refetch_stale(series, ('SPY', 'DIA'), 'b', None, lambda s, n: ({}, []), lambda w: None, tries=3, wait=1)
+        self.assertEqual(out['DIA'][-1]['date'], 'a')

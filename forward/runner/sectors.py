@@ -16,6 +16,7 @@ import pathlib
 import statistics
 import subprocess
 import tempfile
+import time
 import urllib.parse
 from zoneinfo import ZoneInfo
 
@@ -636,7 +637,21 @@ def upload_bars(api, series, symbols):
             api.request('POST', '/api/sectors/bars', {'bars': rows})
 
 
-def collect(config, api, sha, skill, now=None, fetcher=fetch_all, report=run_report, out_dir=STATE):
+def refetch_stale(series, required, as_of, now, fetcher=fetch_all, sleep=time.sleep, tries=5, wait=60):
+    """Yahoo sometimes publishes a symbol's daily bar minutes after the others (DIA on 2026-12-02 at 13:55 PT).
+    Refetch only the symbols still missing the as_of bar, waiting between tries, before giving up."""
+    for attempt in range(tries):
+        stale = [s for s in required if not series.get(s) or series[s][-1]['date'] != as_of]
+        if not stale:
+            break
+        print(f'waiting for the {as_of} bar: {", ".join(stale)} (try {attempt + 1}/{tries})')
+        sleep(wait)
+        fresh, _ = fetcher(tuple(stale), now)
+        series = {**series, **{k: v for k, v in fresh.items() if v}}
+    return series
+
+
+def collect(config, api, sha, skill, now=None, fetcher=fetch_all, report=run_report, out_dir=STATE, sleep=time.sleep):
     """Returns (exit_code, message). Idempotent per as_of; never produces a report for a stale bar."""
     now = (now or dt.datetime.now(PT)).astimezone(PT)
     market, sectors, context = symbols_from(config)
@@ -649,6 +664,8 @@ def collect(config, api, sha, skill, now=None, fetcher=fetch_all, report=run_rep
     if as_of != now.date().isoformat():
         return 0, f'{as_of}: no new closed daily bar today ({now.date().isoformat()}); nothing to do'
     existing = api.request('GET', '/api/sectors?' + urllib.parse.urlencode({'as_of': as_of, 'brief': 1}))
+    if not existing.get('report'):
+        series = refetch_stale(series, (*market, *sectors), as_of, now, fetcher, sleep)
     if existing.get('report'):
         upload_bars(api, series, (*market, *sectors))
         return 0, f'{as_of}: report exists, skipped'
