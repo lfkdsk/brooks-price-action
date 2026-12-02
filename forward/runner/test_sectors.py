@@ -438,3 +438,11 @@ class RefetchStaleTest(unittest.TestCase):
         series = {'SPY': [{'date': 'b'}], 'DIA': [{'date': 'a'}]}
         out = sectors.refetch_stale(series, ('SPY', 'DIA'), 'b', None, lambda s, n: ({}, []), lambda w: None, tries=3, wait=1)
         self.assertEqual(out['DIA'][-1]['date'], 'a')
+
+
+class RepairedPricesTest(unittest.TestCase):
+    def test_tiny_inconsistency_is_widened_large_is_dropped(self):
+        import sectors
+        q = {'open': [510.05, 100.0], 'high': [514.18, 101.0], 'low': [510.08, 99.0], 'close': [512.61, 120.0]}
+        self.assertEqual(sectors.repaired_prices(q, 0), {'open': 510.05, 'high': 514.18, 'low': 510.05, 'close': 512.61})
+        self.assertIsNone(sectors.repaired_prices(q, 1))

@@ -66,6 +66,19 @@ DEFINITIONS = {
 
 # ---------------------------------------------------------------- data
 
+def repaired_prices(quote, i, tolerance=0.001):
+    """Yahoo occasionally publishes a daily bar whose high/low do not contain its open/close by a hair
+    (DIA 2026-12-02: low 510.08 > open 510.05). Widen high/low to contain open/close when the gap is within
+    `tolerance` of the price; anything larger is treated as bad data and dropped."""
+    values = {k: quote[k][i] for k in ('open', 'high', 'low', 'close')}
+    if not all(finite(v) and v > 0 for v in values.values()):
+        return None
+    top, bottom = max(values['open'], values['close']), min(values['open'], values['close'])
+    if values['high'] < top * (1 - tolerance) or values['low'] > bottom * (1 + tolerance) or values['high'] < values['low']:
+        return None
+    return dict(values, high=max(values['high'], top), low=min(values['low'], bottom))
+
+
 def parse_chart(symbol, result, now=None):
     """Closed daily bars with volume from one Yahoo chart result. Dates use the exchange time zone."""
     meta = result.get('meta') or {}
@@ -78,7 +91,7 @@ def parse_chart(symbol, result, now=None):
     rows = {}
     for i, stamp in enumerate(result.get('timestamp') or []):
         try:
-            values = prices(quote, i)
+            values = prices(quote, i) or repaired_prices(quote, i)
         except (IndexError, KeyError, TypeError):
             values = None
         if values is None:
