@@ -8,6 +8,8 @@
   "daily_model": "claude-opus-5-5",
   "recap_model": "claude-opus-5-5",
   "intraday_model": "claude-sonnet-5-5",
+  "sector_model": "claude-opus-5-5",
+  "sector_symbols": ["XLK", "XLC", "XLY", "XLP", "XLF", "XLV", "XLI", "XLE", "XLB", "XLU", "XLRE"],
   "llm_cli": "claude",
   "api_base": "https://brooks.lfkdsk.org",
   "lookback": 700,

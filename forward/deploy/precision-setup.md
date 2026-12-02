@@ -28,6 +28,8 @@ The steps below provision a fresh daily installation.
    npx wrangler d1 execute brooks_forward --remote --file migrations/0002_intraday.sql
    npx wrangler d1 execute brooks_forward --remote --file migrations/0003_archive.sql
    npx wrangler d1 execute brooks_forward --remote --file migrations/0004_levels_ok.sql
+   npx wrangler d1 execute brooks_forward --remote --file migrations/0005_protocol_v2.sql
+   npx wrangler d1 execute brooks_forward --remote --file migrations/0006_sectors.sql
    ```
 
 3. Generate a high-entropy write token, save it locally, and paste that same value into
@@ -211,3 +213,45 @@ npx wrangler d1 execute brooks_forward --remote --command "SELECT scope, as_of, 
 
 Then open `/explore`. 1-minute bars add roughly 390 rows per symbol per session; watch D1
 storage over months.
+
+## Market + sector study (/sectors)
+
+Additive. Apply migration 0006 from `forward/worker` **before** deploying the Worker that serves `/sectors`
+(the page and APIs show the empty state without it, but the collector's POSTs would fail):
+
+```sh
+cd ~/brooks-price-action/forward/worker
+npx wrangler d1 execute brooks_forward --remote --file migrations/0006_sectors.sql
+npx wrangler deploy
+```
+
+`0006_sectors.sql` creates `sector_bars`, `sector_reports` and `sector_calls` (`CREATE TABLE IF NOT EXISTS`,
+safe to rerun). All three are insert-only from the collector. Check `/sectors`, `/api/sectors` and
+`/api/sectors/summary` (empty until the first report).
+
+Dry run without the model, API or token (writes `~/.local/state/brooks-forward/sectors/features-<as_of>.json`):
+
+```sh
+cd ~/brooks-price-action
+python3 forward/runner/sectors.py --features-only
+```
+
+Install the timer (weekdays 13:55 PT, after the 13:40 daily run):
+
+```sh
+mkdir -p ~/.config/systemd/user ~/.local/state/brooks-forward
+cp forward/deploy/brooks-sectors.{service,timer} ~/.config/systemd/user/
+systemd-analyze calendar 'Mon..Fri *-*-* 13:55:00 America/Los_Angeles'
+systemctl --user daemon-reload
+systemctl --user enable --now brooks-sectors.timer
+systemctl --user list-timers brooks-sectors.timer
+```
+
+`run-sectors.sh` takes its own lock (`sectors.lock`), runs `git pull --ff-only`, and logs to
+`~/.local/state/brooks-forward/sectors-YYYY-MM-DD.log`. Each run makes **one** `claude -p` call (plus at most one
+retry for invalid JSON) with `sector_model` from `config.json` (default `claude-opus-5-5`), Read tool only. It exits
+quietly when today has no new closed daily bar (weekend, holiday) and when the report for that date is already
+stored; it never writes a report for an older bar, because the forecasts are scored from the next open. The cost row
+goes to `llm_calls` with scope `daily` and condition `sectors` (the table's scope CHECK predates the study); `/explore`
+leaves it out of the daily paper-account summary. The daily email/report trigger lives outside this repository and
+should read `GET /api/sectors/summary`.

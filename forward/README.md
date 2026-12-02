@@ -338,3 +338,50 @@ later. v2 rescores the same rows; nothing stored changes and v1 stays available 
 - Limits: daily upserts keep the first `created_at`, so a revised reading looks as old as the original.
   `created_at` has one-second resolution (truncated). v2 intraday statistics read up to 375 1-minute rows
   per symbol-session with decisions.
+
+## Daily market + sector study (/sectors)
+
+`forward/runner/sectors.py` runs weekdays at 13:55 PT (`brooks-sectors.timer`). Universe: SPY QQQ IWM RSP DIA, the
+11 SPDR sectors from `config.json` `sector_symbols` (XLK XLC XLY XLP XLF XLV XLI XLE XLB XLU XLRE), context ^VIX ^TNX
+DX-Y.NYB, and TLT for the correlation matrix (Yahoo, 2 years of daily bars with volume, closed bars only; dates in the
+exchange time zone).
+
+1. **Code computes every number** (`features.json`, definitions inside): returns 1/5/20/60/120d; close vs EMA20/50/200
+   (SMA-seeded) and slope sign; 52-week high/low distance; ATR% (Wilder 14); volume (last bar vs the prior 20-day mean,
+   5-day vs the preceding 20-day mean, 5-day up/down volume); relative strength vs SPY (20/60-day change, RRG-style
+   RS-ratio = 100·RS/SMA50(RS), RS-momentum = 100·ratio/ratio 10 days earlier, quadrant and 10-day tail); Brooks
+   features from `skill/brooks-price-action/scripts/bar_features.py` (trading-range evidence, efficiency ratio, EMA gap
+   run, current leg, last 6 swings, wedges, consecutive strong bars, last bar, weekly summary); market breadth (sectors
+   above EMA20/50/200, 20-day highs/lows), 60-day return correlation matrix (sectors + SPY + TLT), average pairwise
+   sector correlation and its 20-day change, offensive/defensive ratios (XLY/XLP, XLK/XLU, XLF/XLU, XLI/XLU, IWM/SPY,
+   RSP/SPY) and sector dispersion.
+2. **One `claude -p` call** (`sector_model`, Read only) gets features.json, 120-bar CSVs, SKILL.md and methodology.md,
+   writes the Chinese report and ends with strict JSON: market `always_in`, `p_spy_up_1/5/20`, `regime`; per sector
+   `stance`, `p_up_1`, `p_up_5`, `p_outperform_5`, `p_outperform_20`, `invalidation`; and a `watch` list (1–5 levels
+   for the next session). Invalid output gets one retry; nothing is saved without valid JSON.
+3. **Insert-only upload**: `POST /api/sectors/bars` (last 300 bars per market/sector symbol), `POST /api/sectors/report`
+   (report + per-sector calls; a repeated POST for the same as_of changes nothing).
+
+`--features-only` computes and saves features.json with no API, token or model call.
+
+**Scoring** (`src/sectors-score.js`, `GET /api/sectors/scores`). A call made after the close of day t is measured
+from the **next open** (t+1) to the open of t+1+h on SPY's calendar, h ∈ {1, 5, 20}; it is pending until bar t+1+h
+exists (so a 20-day call matures on day t+21). `p_up_h` is scored against the symbol's own direction (exit open >
+entry open), `p_outperform_h` against the sector's return minus SPY's. Per horizon: Brier, log loss (p clipped to
+[0.001, 0.999]), implied-direction hit rate (p > 0.5 up, p < 0.5 down, exactly 0.5 = no call, with coverage),
+calibration buckets and pending counts. Baselines on the same dates: historical base rate (outcomes of windows whose
+exit open is strictly before t; 0.5 until 20 such windows), yesterday's direction continues (close t vs close t−1,
+relative to SPY for outperformance) and the RS-momentum rule (top 3 sectors by 60-day RS change overweight, bottom 3
+underweight); "all 50%" is the reference (Brier 0.25, log loss 0.693). The 20-day stance is also scored as hits
+(overweight & sector beat SPY, underweight & it lagged; neutral excluded, coverage reported) and as the per-date
+spread of overweights minus underweights. Overlapping 5/20-day windows and 11 correlated sectors make samples far
+from independent: the page shows "有效样本约 = 已出结果 ÷ h" and "样本太少" below 100 matured calls.
+
+**Reads**: `GET /sectors[?as_of=]` (page), `GET /api/sectors[?as_of=&brief=1]` (report + history),
+`GET /api/sectors/scores`, `GET /api/sectors/summary` (as_of, one-line conclusion, market call, top 3 / bottom 3 by
+`p_outperform_20`, watch list) for the daily notification job that lives outside this repository.
+
+Limitations: Yahoo prices are not dividend-adjusted, so high-yield sectors' relative returns are slightly understated
+around ex-dates; the latest bar's volume may still be revised after 13:55 PT; DX-Y.NYB still trades at 13:55 PT, so
+its latest bar is near-final rather than final; the weekly Brooks summary flags a week as complete only when the last
+bar is a Friday.

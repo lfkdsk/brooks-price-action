@@ -279,6 +279,8 @@ export function archiveRoutes({json, date, number, symbol, text, all}) {
  async function llmSummary(db, f) {
   const scopes = f.scope === 'daily' ? ['daily'] : ['intraday', 'recap'];
   const c = [`scope IN (${scopes.map(() => '?').join(',')})`], a = [...scopes];
+  // The sector study logs under scope 'daily' (the llm_calls CHECK predates it) with condition 'sectors'; keep it out of the daily paper account.
+  if (f.scope === 'daily') c.push("(condition IS NULL OR condition<>'sectors')");
   if (f.from) { c.push('session_or_asof>=?'); a.push(f.from); }
   if (f.to) { c.push('session_or_asof<=?'); a.push(f.to); }
   if (f.symbol) { c.push('symbol=?'); a.push(f.symbol); }

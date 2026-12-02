@@ -280,7 +280,7 @@ tr.ts-row td{background:color-mix(in srgb,var(--bg) 55%,transparent)}
 `;
 
 export function topNav(current) {
- const links = [['/', '每日', 'daily'], ['/intraday', '日内', 'intraday'], ['/recap', '复盘', 'recap'], ['/explore', '分析', 'explore']];
+ const links = [['/', '每日', 'daily'], ['/intraday', '日内', 'intraday'], ['/recap', '复盘', 'recap'], ['/explore', '分析', 'explore'], ['/sectors', '板块', 'sectors']];
  return '<header class="top"><nav aria-label="页面">' + links.map(([href, text, key]) =>
   '<a href="' + href + '"' + (key === current ? ' aria-current="page"' : '') + '>' + text + '</a>').join('') + '</nav></header>';
 }
