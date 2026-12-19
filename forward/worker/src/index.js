@@ -5,6 +5,7 @@ import {protocolFor,tagProtocol} from './protocol.js';
 import {archiveRoutes,archiveWrites,runSnapshots} from './archive-api.js';
 import {dashboard,readingPage} from './dashboard.js';
 import {sectorRoutes,sectorWrites} from './sectors.js';
+import {docsV2} from './docs-page.js';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
 // Hash to fixed-length digests before comparing every byte (no token-length early exit).
 export async function authorized(header,token){
@@ -64,6 +65,7 @@ export default {async fetch(request,env){
  if(request.method!=='GET')return json({error:'Method not allowed'},405);
  const extra=await intraday.read(u,env)||await archive.read(u,env)||await sectors.read(u,env);if(extra)return extra;
  if(path==='/')return new Response(dashboard,{headers:{'content-type':'text/html; charset=utf-8'}});
+ if(path==='/docs/v2')return new Response(docsV2,{headers:{'content-type':'text/html; charset=utf-8'}});
  if(path==='/api/predictions'){
   const clauses=[],args=[];for(const k of ['symbol','condition'])if(u.searchParams.has(k)){clauses.push(`${k}=?`);args.push(u.searchParams.get(k));}
   const requested=Number(u.searchParams.get('limit')||100),limit=Number.isFinite(requested)?Math.max(1,Math.min(1000,Math.floor(requested))):100;
